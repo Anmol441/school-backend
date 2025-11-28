@@ -171,21 +171,28 @@ const deleteStudentsByClass = async (req, res) => {
 }
 
 const updateStudent = async (req, res) => {
-    try {
-        if (req.body.password) {
-            const salt = await bcrypt.genSalt(10)
-            res.body.password = await bcrypt.hash(res.body.password, salt)
-        }
-        let result = await Student.findByIdAndUpdate(req.params.id,
-            { $set: req.body },
-            { new: true })
-
-        result.password = undefined;
-        res.send(result)
-    } catch (error) {
-        res.status(500).json(error);
+  try {
+    if (req.body.password) {
+      const salt = await bcrypt.genSalt(10);
+      req.body.password = await bcrypt.hash(req.body.password, salt);
     }
-}
+    let result = await Student.findByIdAndUpdate(
+      req.params.id,
+      { $set: req.body },
+      { new: true }
+    );
+
+    if (result) {
+      result.password = undefined;
+      return res.json(result);
+    } else {
+      return res.status(404).json({ message: "Student not found" });
+    }
+  } catch (error) {
+    console.error("updateStudent error:", error);
+    return res.status(500).json({ message: "Server error", error: error.message });
+  }
+};
 
 const updateExamResult = async (req, res) => {
     const { subName, marksObtained } = req.body;
