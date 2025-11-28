@@ -7,34 +7,74 @@ const PDFDocument = require("pdfkit");
 
 
 const studentRegister = async (req, res) => {
-    try {
-        const salt = await bcrypt.genSalt(10);
-        const hashedPass = await bcrypt.hash(req.body.password, salt);
+  try {
+    const { name, rollNum, password, sclassName, adminID, email } = req.body;
 
-        const existingStudent = await Student.findOne({
-            rollNum: req.body.rollNum,
-            school: req.body.adminID,
-            sclassName: req.body.sclassName,
-        });
-
-        if (existingStudent) {
-            res.send({ message: 'Roll Number already exists' });
-        }
-        else {
-            const student = new Student({
-                ...req.body,
-                school: req.body.adminID,
-                password: hashedPass
-            });
-
-            let result = await student.save();
-
-            result.password = undefined;
-            res.send(result);
-        }
-    } catch (err) {
-        res.status(500).json(err);
+    // Validate required fields
+    if (!name || !rollNum || !password || !sclassName || !adminID || !email) {
+      return res.status(400).json({ success: false, message: "Missing required fields" });
     }
+
+    // Ensure referenced admin and class exist (avoid orphan references)
+    const adminExists = await Admin.findById(adminID);
+    const classExists = await Sclass.findById(sclassName);
+
+    if (!adminExists) {
+      return res.status(400).json({ success: false, message: "Invalid admin/school ID" });
+    }
+    if (!classExists) {
+      return res.status(400).json({ success: false, message: "Invalid class ID" });
+    }
+
+    // Check duplicate rollNum in same school & class
+    const existingStudent = await Student.findOne({
+      rollNum,
+      school: adminID,
+      sclassName,
+    });
+
+    if (existingStudent) {
+      return res.status(409).json({ success: false, message: "Roll Number already exists" });
+    }
+
+    // Hash password
+    const salt = await bcrypt.genSalt(10);
+    const hashedPass = await bcrypt.hash(password, salt);
+
+    // Create new student object with only allowed fields (avoid unexpected fields)
+    const studentData = {
+      name,
+      rollNum,
+      email,
+      password: hashedPass,
+      sclassName,
+      school: adminID,
+      role: "Student",
+      attendance: Array.isArray(req.body.attendance) ? req.body.attendance : [],
+      phone: req.body.phone || "",
+      address: req.body.address || "",
+      profilePic: req.body.profilePic || "",
+      course: req.body.course || "",
+      examResult: Array.isArray(req.body.examResult) ? req.body.examResult : [],
+    };
+
+    const student = new Student(studentData);
+    const result = await student.save();
+
+    // hide password
+    result.password = undefined;
+
+    // Respond with consistent success shape
+    return res.status(201).json({
+      success: true,
+      message: "Student registered",
+      student: result,
+      school: result.school,
+    });
+  } catch (err) {
+    console.error("studentRegister error:", err);
+    return res.status(500).json({ success: false, message: "Server error", error: err.message });
+  }
 };
 
 const studentLogIn = async (req, res) => {
